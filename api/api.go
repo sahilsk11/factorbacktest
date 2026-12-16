@@ -278,6 +278,8 @@ func skipAPIRequestAudit(method, path string) bool {
 	}
 }
 
+const requestAuditTimeout = time.Second
+
 func (m ApiHandler) logRequestMiddlware(ctx *gin.Context) {
 	if skipAPIRequestAudit(ctx.Request.Method, ctx.Request.URL.Path) {
 		ctx.Next()
@@ -335,7 +337,8 @@ func (m ApiHandler) logRequestMiddlware(ctx *gin.Context) {
 
 	start := time.Now().UTC()
 	commit := os.Getenv("commit_hash")
-	req, err := m.ApiRequestRepository.Add(m.Db, model.APIRequest{
+	insertCtx, cancelInsert := context.WithTimeout(ctx.Request.Context(), requestAuditTimeout)
+	req, err := m.ApiRequestRepository.Add(insertCtx, m.Db, model.APIRequest{
 		UserID:        userID,
 		IPAddress:     strPtr(ctx.ClientIP()),
 		Method:        method,
@@ -345,6 +348,7 @@ func (m ApiHandler) logRequestMiddlware(ctx *gin.Context) {
 		Version:       &commit,
 		UserAccountID: userAccountID,
 	})
+	cancelInsert()
 	if err != nil {
 		lg.Warn(err.Error())
 	} else {
@@ -366,7 +370,10 @@ func (m ApiHandler) logRequestMiddlware(ctx *gin.Context) {
 		req.StatusCode = int32Ptr(int32(ctx.Writer.Status()))
 		req.ResponseBody = strPtr(w.body.String())
 
-		err = m.ApiRequestRepository.Update(m.Db, *req)
+		// Record the final status even if the client disconnected during the handler.
+		updateCtx, cancelUpdate := context.WithTimeout(context.WithoutCancel(ctx.Request.Context()), requestAuditTimeout)
+		err := m.ApiRequestRepository.Update(updateCtx, m.Db, *req)
+		cancelUpdate()
 		if err != nil {
 			lg.Error(err)
 		}

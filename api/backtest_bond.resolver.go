@@ -81,7 +81,7 @@ func (h ApiHandler) backtestBondPortfolio(c *gin.Context) {
 	}
 
 	bs := service.BondService{
-		InterestRateRepository: repository.NewInterestRateRepository(h.Db),
+		InterestRateRepository: repository.NewInterestRateRepository(),
 	}
 
 	result, err := bs.BacktestBondPortfolio(

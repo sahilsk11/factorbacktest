@@ -19,12 +19,12 @@ type InterestRateRepository interface {
 }
 
 type interestRateRepository struct {
-	DB *sql.DB
+	fetchRates func(time.Time) (domain.InterestRateMap, error)
 }
 
-func NewInterestRateRepository(db *sql.DB) InterestRateRepository {
+func NewInterestRateRepository() InterestRateRepository {
 	return interestRateRepository{
-		DB: db,
+		fetchRates: treasury_client.GetInterestRatesOnDay,
 	}
 }
 
@@ -41,7 +41,7 @@ func (r interestRateRepository) GetRatesOnDate(date time.Time, tx *sql.Tx) (*dom
 	}
 
 	if len(out) == 0 {
-		m, err := treasury_client.GetInterestRatesOnDay(date)
+		m, err := r.fetchRates(date)
 		if err != nil {
 			return nil, err
 		}
@@ -105,7 +105,7 @@ func (r interestRateRepository) GetRatesOnDates(dates []time.Time, tx *sql.Tx) (
 			return nil, fmt.Errorf("failed to get date from set: %v", err)
 		}
 
-		m, err := treasury_client.GetInterestRatesOnDay(date)
+		m, err := r.fetchRates(date)
 		if err != nil {
 			return nil, err
 		}
@@ -117,7 +117,7 @@ func (r interestRateRepository) GetRatesOnDates(dates []time.Time, tx *sql.Tx) (
 	}
 
 	if len(maps) > 0 {
-		err = r.AddMany(maps, mapTimes)
+		err = addInterestRates(maps, mapTimes, tx)
 		if err != nil {
 			return nil, fmt.Errorf("failed to add missing values back: %w", err)
 		}
@@ -146,7 +146,7 @@ func (r interestRateRepository) Add(m domain.InterestRateMap, date time.Time, tx
 	return nil
 }
 
-func (r interestRateRepository) AddMany(maps []domain.InterestRateMap, dates []time.Time) error {
+func addInterestRates(maps []domain.InterestRateMap, dates []time.Time, tx *sql.Tx) error {
 	models := []model.InterestRate{}
 	for i, m := range maps {
 		for duration, rate := range m.Rates {
@@ -164,7 +164,7 @@ func (r interestRateRepository) AddMany(maps []domain.InterestRateMap, dates []t
 
 	query := table.InterestRate.INSERT(table.InterestRate.MutableColumns).MODELS(models)
 
-	_, err := query.Exec(r.DB)
+	_, err := query.Exec(tx)
 	if err != nil {
 		return err
 	}
