@@ -237,14 +237,18 @@ func (h adjustedPriceRepositoryHandler) LatestTradingDay() (*time.Time, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to list trading days: %w", err)
 	}
+	defer rows.Close()
 
-	for rows.Next() {
+	if rows.Next() {
 		var d time.Time
 		err := rows.Scan(&d)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan row: %w", err)
 		}
 		return &d, nil
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to read trading day: %w", err)
 	}
 
 	return nil, fmt.Errorf("failed to get trading day")
@@ -271,6 +275,7 @@ func (h *adjustedPriceRepositoryHandler) ListTradingDays(start, end time.Time) (
 	if err != nil {
 		return nil, fmt.Errorf("failed to list trading days: %w", err)
 	}
+	defer rows.Close()
 
 	out := []time.Time{}
 	for rows.Next() {
@@ -280,6 +285,9 @@ func (h *adjustedPriceRepositoryHandler) ListTradingDays(start, end time.Time) (
 			return nil, fmt.Errorf("failed to scan row: %w", err)
 		}
 		out = append(out, d)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to read trading days: %w", err)
 	}
 
 	h.days = out

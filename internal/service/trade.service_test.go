@@ -163,6 +163,46 @@ func TestAddTradesToPortfolio(t *testing.T) {
 	})
 }
 
+func TestExecuteBlockReleasesFailedBuyTransaction(t *testing.T) {
+	db, err := util.NewTestDb()
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	db.SetMaxOpenConns(3)
+
+	ctrl := gomock.NewController(t)
+	broker := mock_repository.NewMockAlpacaRepository(ctrl)
+	orders := mock_repository.NewMockTradeOrderRepository(ctrl)
+	excess := mock_repository.NewMockExcessTradeVolumeRepository(ctrl)
+	handler := tradeServiceHandler{
+		Db:                          db,
+		AlpacaRepository:            broker,
+		TradeOrderRepository:        orders,
+		ExcessTradeVolumeRepository: excess,
+	}
+	broker.EXPECT().GetPositions().Return(nil, nil)
+	rejected := fmt.Errorf("trade order could not be saved")
+	excess.EXPECT().Add(gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ *sql.Tx, row model.ExcessTradeVolume) (*model.ExcessTradeVolume, error) {
+			require.LessOrEqual(t, db.Stats().InUse, 1, "a failed buy left its transaction open into the next buy")
+			return &row, nil
+		}).Times(3)
+	orders.EXPECT().Add(nil, gomock.Any()).Return(nil, rejected).Times(3)
+
+	trades := make([]*domain.ProposedTrade, 0, 3)
+	for _, symbol := range []string{"AAA", "BBB", "CCC"} {
+		trades = append(trades, &domain.ProposedTrade{
+			Symbol:        symbol,
+			TickerID:      uuid.New(),
+			ExactQuantity: decimal.NewFromInt(1),
+			ExpectedPrice: decimal.NewFromInt(1),
+		})
+	}
+	executed, err := handler.ExecuteBlock(t.Context(), trades, uuid.New())
+	require.ErrorIs(t, err, rejected)
+	require.Empty(t, executed)
+	require.Zero(t, db.Stats().InUse)
+}
+
 func Test_tradeServiceHandler_ExecuteBlock(t *testing.T) {
 	t.Run("simple buys", func(t *testing.T) {
 		ctrl := gomock.NewController(t)

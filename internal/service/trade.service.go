@@ -326,6 +326,7 @@ func (h tradeServiceHandler) ExecuteBlock(ctx context.Context, rawTrades []*doma
 				generatedOrders = append(generatedOrders, *order)
 			}
 			if err != nil {
+				_ = tx.Rollback()
 				executionErrors = append(executionErrors, err)
 				log.Warnf("buy order failed for %s: %s", t.Symbol, err.Error())
 				continue
