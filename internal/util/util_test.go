@@ -1,7 +1,6 @@
 package util
 
 import (
-	"os"
 	"strings"
 	"testing"
 )
@@ -13,54 +12,6 @@ func setRequiredEnv(t *testing.T) {
 	t.Setenv("apiKey", "alpaca-key")
 	t.Setenv("apiSecret", "alpaca-secret")
 	t.Setenv("endpoint", "alpaca-endpoint")
-}
-
-func TestRuntimeConnectionStr(t *testing.T) {
-	t.Setenv("PGCONNECT_TIMEOUT", "")
-	if err := os.Unsetenv("PGCONNECT_TIMEOUT"); err != nil {
-		t.Fatal(err)
-	}
-
-	for _, tc := range []struct {
-		name string
-		db   DbSecrets
-		want string
-	}{
-		{
-			name: "Neon URL",
-			db:   DbSecrets{URL: "postgresql://user:pass@db.example.com/app?sslmode=require&channel_binding=require"},
-			want: "postgresql://user:pass@db.example.com/app?connect_timeout=3&sslmode=require",
-		},
-		{
-			name: "explicit URL timeout",
-			db:   DbSecrets{URL: "postgres://db.example.com/app?connect_timeout=8"},
-			want: "postgres://db.example.com/app?connect_timeout=8",
-		},
-		{
-			name: "split fields",
-			db:   DbSecrets{Host: "localhost", Port: "5432", User: "u", Password: "p", Database: "app"},
-			want: "connect_timeout=3 host=localhost port=5432 user=u password=p dbname=app sslmode=disable",
-		},
-		{
-			name: "explicit keyword timeout",
-			db:   DbSecrets{URL: "host=localhost connect_timeout=8"},
-			want: "connect_timeout=3 host=localhost connect_timeout=8",
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := tc.db.RuntimeConnectionStr(); got != tc.want {
-				t.Fatalf("RuntimeConnectionStr() = %q, want %q", got, tc.want)
-			}
-		})
-	}
-
-	t.Run("explicit environment timeout", func(t *testing.T) {
-		t.Setenv("PGCONNECT_TIMEOUT", "5")
-		db := DbSecrets{URL: "postgres://db.example.com/app"}
-		if got := db.RuntimeConnectionStr(); got != db.URL {
-			t.Fatalf("RuntimeConnectionStr() = %q, want %q", got, db.URL)
-		}
-	})
 }
 
 func TestLoadSecretsFromEnvPrefersDatabaseURL(t *testing.T) {

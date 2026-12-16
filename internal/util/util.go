@@ -140,29 +140,6 @@ func (t DbSecrets) ToConnectionStr() string {
 	return x
 }
 
-// RuntimeConnectionStr bounds lib/pq startup, which does not honor query deadlines.
-func (t DbSecrets) RuntimeConnectionStr() string {
-	const connectTimeout = "3"
-	dsn := t.ToConnectionStr()
-	if _, explicit := os.LookupEnv("PGCONNECT_TIMEOUT"); explicit {
-		return dsn
-	}
-	if !strings.HasPrefix(dsn, "postgres://") && !strings.HasPrefix(dsn, "postgresql://") {
-		// Later keyword options override earlier ones.
-		return "connect_timeout=" + connectTimeout + " " + dsn
-	}
-	u, err := url.Parse(dsn)
-	if err != nil {
-		return dsn
-	}
-	q := u.Query()
-	if !q.Has("connect_timeout") {
-		q.Set("connect_timeout", connectTimeout)
-		u.RawQuery = q.Encode()
-	}
-	return u.String()
-}
-
 func MigrationConnectionStr(secrets Secrets) string {
 	if v := os.Getenv("MIGRATE_DATABASE_URL"); v != "" {
 		return sanitizePostgresURL(v)

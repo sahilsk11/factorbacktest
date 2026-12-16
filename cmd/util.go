@@ -50,7 +50,7 @@ func InitializeDependencies(secrets util.Secrets, overrides *api.ApiHandler) (*a
 		alpacaRepository = repository.NewAlpacaRepository(secrets.Alpaca.ApiKey, secrets.Alpaca.ApiSecret, secrets.Alpaca.Endpoint)
 	}
 
-	dbConnStr := secrets.Db.RuntimeConnectionStr()
+	dbConnStr := secrets.Db.ToConnectionStr()
 
 	dbConn, err := sql.Open("postgres", dbConnStr)
 	if err != nil {
